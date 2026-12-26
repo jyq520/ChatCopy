@@ -1,0 +1,6 @@
+.tmp/
+bin/*.log
+bin/capture.jsonl
+bin/ChatCopy*Test*.dll
+*.pyc
+__pycache__/

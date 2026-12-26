@@ -1,0 +1,25 @@
+name: build
+
+on:
+  push:
+  release:
+    types: [published]
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mingw-w64
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - name: Build ChatCopyHook.dll
+        run: |
+          x86_64-w64-mingw32-gcc -shared -O2 -Wall -Wextra \
+            -D_WIN32_WINNT=0x0A00 -static-libgcc -I third_party \
+            -o ChatCopyHook.dll \
+            src/nexus_entry.c src/detour.c src/stub.c src/lines.c src/overlay.c src/hook_targets.c \
+            -lgdi32 -luser32 -Wl,--enable-stdcall-fixup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatCopyHook
+          path: ChatCopyHook.dll

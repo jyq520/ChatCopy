@@ -78,7 +78,7 @@ __declspec(dllexport) AddonDefinition_t* GetAddonDef(void)
     g_def.Load = AddonLoad;
     g_def.Unload = AddonUnload;
     g_def.Flags = AF_DisableHotloading;
-    g_def.Provider = UP_None;
-    g_def.UpdateLink = NULL;
+    g_def.Provider = UP_GitHub;
+    g_def.UpdateLink = "https://github.com/jyq520/ChatCopy";
     return &g_def;
 }

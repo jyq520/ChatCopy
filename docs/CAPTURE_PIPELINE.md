@@ -143,7 +143,7 @@ jmp r10
 - 每次回调先读宽字符串；若首字符不是 `<c=` 立即返回，不拿锁、不分配。
 - 只有完整聊天行才走解析和行存储；纯文本/正文放栈缓冲（2048 wchar），不加堆分配（调试日志构建除外）。
 - 回调时额外读 4 字节 id + 对象表一次并保存对象指针，为 O(1)；矩形轮询在 overlay 线程，不在游戏文本线程。
-- 发布版 `CCH_DEBUG_LOG_DEFAULT=0`，不写日志文件；测试构建才写 `capture.jsonl` 与 `ChatCopyHook_rect.log`。
+- 发布版 `CCH_DEBUG_LOG_DEFAULT=0`，不写日志文件；测试构建才写 `capture.jsonl` 与 `ChatCopy_rect.log`。
 - 回调钩子只改 5 字节并按原样执行原指令，不拦截、不修改游戏字符串。
 
 ## 6. 兼容范围

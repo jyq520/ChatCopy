@@ -4,7 +4,7 @@
 > v0.3.2 修复：UI 对象会被游戏回收给角色名板等控件；轮询增加严格聊天行形状校验（视口靠左且宽度≥250、行矩形左右与内容视口一致、行高为 18px 整数倍、计算 x 限客户区左缘），并在无计名板干扰的调试构建中实机看到 3 个图标均为 x=2、15×17，分别位于 y=1306/1324/1342；`selftest`/`test_lines` PASS；DLL 已重新部署。以下为 v0.3.0/v0.3.1 的历史实测。
 > v0.3.3 微调：图标 15×17 上移 2px，使下沿与时间戳括号下沿对齐；`selftest`/`test_lines` PASS；DLL 已重新部署，待游戏重启后生效。
 > v0.3.4 修复：首次登录/角色重进输入栏显示“（按回车开始聊天）”时点击图标复制失败。原检测把输入栏上方聊天文字算进“已打开”；改为输入框区域亮度中位数判定。实机截屏测量：按 Enter 前中位数 21、按 Enter 激活后 88，阈值 40；`selftest`/`test_lines` PASS；已重新部署。
-> v0.3.5 最终整理：生产构建不再执行调试计数的 InterlockedIncrement（仅调试构建计数）、UI 对象读取由 0x48 缩减到 0x40 字节；旧 `ChatCopy.dll`、`ChatCopyHook_old_*.bak` 与旧项目 `gw2-chat-copy` 已删除；`selftest`/`test_lines` PASS，最终 DLL 已部署。
+> v0.3.5 最终整理：生产构建不再执行调试计数的 InterlockedIncrement（仅调试构建计数）、UI 对象读取由 0x48 缩减到 0x40 字节；旧 `ChatCopy.dll`、`ChatCopy_old_*.bak` 与旧项目 `gw2-chat-copy` 已删除；`selftest`/`test_lines` PASS，最终 DLL 已部署。
 
 ## 环境
 
@@ -51,11 +51,11 @@ clip = "上古巨龙也在南面。许多克丹相信南向利爪后来演化成
 ```
 
   截图 [icon-paste.png](icon-paste.png)：聊天输入框出现同一正文与光标，聊天记录中无该条新发送记录（未发送）。
-- 生产构建（无调试日志，`bin\ChatCopyHook.dll` 132,197 字节）以 `AddonLoad(NULL)` 注入：显示 4 个图标，坐标 (2,1267)/(2,1303)/(2,1321)/(2,1357)，与画面消息首行逐个对应；说明发布版的轮询/去重/粘贴路径同样工作。
+- 生产构建（无调试日志，`bin\ChatCopy.dll` 132,197 字节）以 `AddonLoad(NULL)` 注入：显示 4 个图标，坐标 (2,1267)/(2,1303)/(2,1321)/(2,1357)，与画面消息首行逐个对应；说明发布版的轮询/去重/粘贴路径同样工作。
 
 ## 4. 部署
 
-- `C:\Game\jizhan2\addons\ChatCopyHook.dll` 已更新为 v0.3.1（SHA 与 `bin\ChatCopyHook.dll` 一致）；不再需要/不再部署 OCR 脚本，旧的 `ChatCopyHook_old_panel.bak`、`ChatCopyHook_old_ocr.bak` 不参与加载。
+- `C:\Game\jizhan2\addons\ChatCopy.dll` 已更新为 v0.3.1（SHA 与 `bin\ChatCopy.dll` 一致）；不再需要/不再部署 OCR 脚本，旧的 `ChatCopy_old_panel.bak`、`ChatCopy_old_ocr.bak` 不参与加载。
 - 当前进程注入的 `ChatCopyRectFinal.dll` 实例实测可用；重启游戏后由 Nexus 加载 addons 里的正式 v0.3.0。
 
 ## 5. 已知限制

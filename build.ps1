@@ -15,7 +15,7 @@ $env:TEMP = $tmp
 $common = @('-O2', '-Wall', '-Wextra', '-D_WIN32_WINNT=0x0A00', '-static-libgcc', '-Wl,--enable-stdcall-fixup')
 $core = @('src\detour.c', 'src\stub.c', 'src\lines.c', 'src\overlay.c', 'src\hook_targets.c')
 if ($Test) {
-    $out = Join-Path $bin 'ChatCopyHookTest.dll'
+    $out = Join-Path $bin 'ChatCopyTest.dll'
     $args = @('-shared') + $common + @(
         '-DCCH_TEST_AUTOSTART', '-DCCH_DEBUG_LOG_DEFAULT=1',
         '-o', $out, 'src\entry.c'
@@ -30,7 +30,7 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw "line test build failed: $LASTEXITCODE" }
     Write-Host "Built $out and test executables"
 } else {
-    $out = Join-Path $bin 'ChatCopyHook.dll'
+    $out = Join-Path $bin 'ChatCopy.dll'
     $args = @('-shared') + $common + @(
         '-I', 'third_party', '-o', $out, 'src\nexus_entry.c'
     ) + $core + @('-lgdi32', '-luser32')

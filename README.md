@@ -27,8 +27,8 @@
 
 ## 安装与使用
 
-1. 安装 Nexus 并启用 **ChatCopy**（验证过的插件文件名为 `ChatCopyHook.dll`）。
-2. 或手动把 `bin/ChatCopyHook.dll` 复制到 `C:\Game\jizhan2\addons\ChatCopyHook.dll`，重启游戏。
+1. 安装 Nexus 并启用 **ChatCopy**（验证过的插件文件名为 `ChatCopy.dll`）。
+2. 或手动把 `bin/ChatCopy.dll` 复制到 `C:\Game\jizhan2\addons\ChatCopy.dll`，重启游戏。
 3. 进入游戏查看聊天，每条消息首行前出现黄色图标；点击图标即可复制并自动填入当前聊天输入框。
 4. 首次登录或角色重进出现“（按回车开始聊天）”提示时，点击图标会先按 Enter 激活输入框再粘贴；已有聊天草稿时会直接粘贴，不会自动发送。
 
@@ -44,7 +44,7 @@
 
 ```text
 ChatCopy/
-├─ bin/ChatCopyHook.dll       # 插件 DLL（v1.0.0）
+├─ bin/ChatCopy.dll       # 插件 DLL（v1.0.0）
 ├─ src/                       # C 源码
 ├─ build.ps1                  # 本地构建脚本
 ├─ tests/                     # selftest / test_lines

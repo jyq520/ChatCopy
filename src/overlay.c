@@ -614,7 +614,7 @@ static DWORD WINAPI overlay_thread_proc(LPVOID unused)
         DWORD tn = GetTempPathW((DWORD)(sizeof(tmp) / sizeof(tmp[0])), tmp);
         if (tn > 0 && tn < sizeof(tmp) / sizeof(tmp[0])) {
             _snwprintf(g_dbg_path, sizeof(g_dbg_path) / sizeof(g_dbg_path[0]) - 1,
-                       L"%lsChatCopyHook_rect.log", tmp);
+                       L"%lsChatCopy_rect.log", tmp);
             g_dbg_path[sizeof(g_dbg_path) / sizeof(g_dbg_path[0]) - 1] = 0;
         }
     }

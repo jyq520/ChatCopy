@@ -7,7 +7,7 @@
 #include "hook_targets.h"
 #include "overlay.h"
 
-static const char* kAddonName = "ChatCopyHook";
+static const char* kAddonName = "ChatCopy";
 static const char* kKbToggle = "KB_CHATCOPYHOOK_TOGGLE";
 static const char* kKbCopyLast = "KB_CHATCOPYHOOK_COPYLAST";
 
@@ -45,7 +45,7 @@ __declspec(dllexport) void AddonLoad(AddonAPI_t* api)
         g_api->InputBinds_RegisterWithString(kKbToggle, on_keybind, "CTRL+ALT+C");
         g_api->InputBinds_RegisterWithString(kKbCopyLast, on_keybind, "CTRL+ALT+X");
     }
-    addon_log(LOGL_INFO, "ChatCopyHook loaded (Ctrl+Alt+C toggle, Ctrl+Alt+X copy latest)");
+    addon_log(LOGL_INFO, "ChatCopy loaded (Ctrl+Alt+C toggle, Ctrl+Alt+X copy latest)");
 }
 
 __declspec(dllexport) void AddonUnload(void)
@@ -59,7 +59,7 @@ __declspec(dllexport) void AddonUnload(void)
         char err[160] = "";
         cch_hooks_uninstall(err, sizeof(err));
     }
-    addon_log(LOGL_INFO, "ChatCopyHook unloaded");
+    addon_log(LOGL_INFO, "ChatCopy unloaded");
     g_api = NULL;
 }
 

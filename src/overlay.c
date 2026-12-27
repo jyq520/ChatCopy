@@ -471,7 +471,7 @@ static int poll_and_update_icons(CchLineMeta* metas)
         hide_all_icons();
         return 0;
     }
-    nmeta = cch_lines_meta_tail(metas, CCH_LINE_RING);
+    nmeta = cch_lines_meta_tail(metas, CCH_META_MAX);
 
     /* Newest first: if an object slot/pointer was recycled, the newest binding wins. */
     for (int64_t k = (int64_t)nmeta - 1; k >= 0 && nvis < ICON_MAX; --k) {
@@ -568,6 +568,9 @@ static int poll_and_update_icons(CchLineMeta* metas)
         vis[nvis].obj_ptr = obj;
         vis[nvis].x = x;
         vis[nvis].y = y;
+        /* Keep currently visible rows copyable even if the global line ring
+           wraps during a long, busy session. */
+        cch_lines_pin(m->seq);
         ++nvis;
     }
 
@@ -614,7 +617,7 @@ static DWORD WINAPI overlay_thread_proc(LPVOID unused)
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCWSTR)(uintptr_t)&overlay_thread_proc, &hi);
-    metas = (CchLineMeta*)malloc(sizeof(CchLineMeta) * CCH_LINE_RING);
+    metas = (CchLineMeta*)malloc(sizeof(CchLineMeta) * CCH_META_MAX);
     g_poll_metas = metas;
 #if CCH_DEBUG_LOG_DEFAULT
     {

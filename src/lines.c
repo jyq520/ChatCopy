@@ -29,6 +29,9 @@ typedef struct CchPendingLink {
 
 static CchPendingLink g_pending[CCH_PENDING_LINKS];
 static uint32_t g_pending_next = 0;
+static CchLine g_pins[CCH_PIN_MAX];
+static uint64_t g_pin_stamp[CCH_PIN_MAX];
+static uint64_t g_pin_clock = 0;
 
 static uint64_t hash_text(const wchar_t* s)
 {
@@ -416,6 +419,23 @@ static uint32_t extract_message_body(const wchar_t* s, uint32_t len,
     }
 }
 
+static int ring_get_locked(uint64_t seq, CchLine* out)
+{
+    uint32_t count;
+    uint64_t oldest, newest;
+    if (!out || seq == 0)
+        return 0;
+    count = g_write_index < CCH_LINE_RING ? g_write_index : CCH_LINE_RING;
+    if (count == 0)
+        return 0;
+    newest = g_next_seq - 1;
+    oldest = newest - count + 1;
+    if (seq < oldest || seq > newest)
+        return 0;
+    *out = g_lines[(g_write_index - count + (uint32_t)(seq - oldest)) % CCH_LINE_RING];
+    return 1;
+}
+
 void cch_lines_reset(void)
 {
     AcquireSRWLockExclusive(&g_lines_lock);
@@ -423,6 +443,9 @@ void cch_lines_reset(void)
     g_next_seq = 1;
     memset(g_pending, 0, sizeof(g_pending));
     g_pending_next = 0;
+    memset(g_pins, 0, sizeof(g_pins));
+    memset(g_pin_stamp, 0, sizeof(g_pin_stamp));
+    g_pin_clock = 0;
     ReleaseSRWLockExclusive(&g_lines_lock);
 }
 
@@ -448,7 +471,13 @@ int cch_lines_consider_ex(const wchar_t* markup, uint32_t len, uint64_t tick_ms,
      * raw [&...] codes. Keep its message body as the preferred copy payload
      * for the final display pass that follows.
      */
-    is_intermediate = wcsstr(markup, L"<quote>[&") != NULL;
+    /*
+     * Raw [&...] chat links only exist in an intermediate decode pass. The
+     * final pass renders them as item/skill/waypoint names. Caching every raw
+     * pass keeps those entries out of the line ring (which would otherwise
+     * churn twice as fast) and provides the raw code for copy/paste.
+     */
+    is_intermediate = wcsstr(markup, L"[&") != NULL;
     if (is_intermediate) {
         wchar_t raw_body[CCH_LINE_MAX];
         uint32_t raw_len = extract_message_body(markup, len, raw_body, CCH_LINE_MAX);
@@ -544,14 +573,16 @@ int cch_lines_consider(const wchar_t* markup, uint32_t len, uint64_t tick_ms,
 
 uint32_t cch_lines_meta_tail(CchLineMeta* out, uint32_t max_entries)
 {
-    uint32_t count, n = 0;
+    uint32_t count, n = 0, ring_cap;
     uint32_t oldest_idx;
     if (!out || max_entries == 0)
         return 0;
     AcquireSRWLockShared(&g_lines_lock);
     count = g_write_index < CCH_LINE_RING ? g_write_index : CCH_LINE_RING;
-    if (count > max_entries)
-        n = max_entries;
+    /* Reserve room for pinned visible rows in the caller's output buffer. */
+    ring_cap = max_entries > CCH_PIN_MAX ? max_entries - CCH_PIN_MAX : max_entries;
+    if (count > ring_cap)
+        n = ring_cap;
     else
         n = count;
     oldest_idx = g_write_index - n;
@@ -561,6 +592,36 @@ uint32_t cch_lines_meta_tail(CchLineMeta* out, uint32_t max_entries)
         out[i].obj_ptr = e->obj_ptr;
         out[i].obj_id = e->obj_id;
         out[i].reserved = 0;
+    }
+    /*
+     * Merge pinned visible lines that have already fallen out of the ring.
+     * Keep the result ordered by seq (oldest first) so the overlay's
+     * newest-first scan still prefers fresh bindings for the same row.
+     */
+    for (uint32_t p = 0; p < CCH_PIN_MAX; ++p) {
+        uint64_t pseq = g_pins[p].seq;
+        uint32_t lo = 0, hi = n, pos;
+        CchLineMeta* m;
+        if (pseq == 0)
+            continue;
+        while (lo < hi) {
+            uint32_t mid = lo + (hi - lo) / 2;
+            if (out[mid].seq < pseq) lo = mid + 1;
+            else hi = mid;
+        }
+        pos = lo;
+        if (pos < n && out[pos].seq == pseq)
+            continue;
+        if (n >= max_entries)
+            continue;
+        if (n > pos)
+            memmove(&out[pos + 1], &out[pos], (size_t)(n - pos) * sizeof(*out));
+        m = &out[pos];
+        m->seq = pseq;
+        m->obj_ptr = g_pins[p].obj_ptr;
+        m->obj_id = g_pins[p].obj_id;
+        m->reserved = 0;
+        ++n;
     }
     ReleaseSRWLockShared(&g_lines_lock);
     return n;
@@ -584,25 +645,55 @@ uint64_t cch_lines_newest_seq(void)
     return s;
 }
 
+void cch_lines_pin(uint64_t seq)
+{
+    int empty_slot = -1;
+    uint32_t victim = 0;
+    uint64_t victim_stamp = ~0ULL;
+    CchLine tmp;
+    if (seq == 0)
+        return;
+    AcquireSRWLockExclusive(&g_lines_lock);
+    for (int i = 0; i < CCH_PIN_MAX; ++i) {
+        if (g_pins[i].seq == seq) {
+            g_pin_stamp[i] = ++g_pin_clock;
+            ReleaseSRWLockExclusive(&g_lines_lock);
+            return;
+        }
+        if (g_pins[i].seq == 0 && empty_slot < 0)
+            empty_slot = i;
+        if (g_pin_stamp[i] < victim_stamp) {
+            victim_stamp = g_pin_stamp[i];
+            victim = (uint32_t)i;
+        }
+    }
+    if (!ring_get_locked(seq, &tmp)) {
+        ReleaseSRWLockExclusive(&g_lines_lock);
+        return;
+    }
+    if (empty_slot >= 0)
+        victim = (uint32_t)empty_slot;
+    g_pins[victim] = tmp;
+    g_pin_stamp[victim] = ++g_pin_clock;
+    ReleaseSRWLockExclusive(&g_lines_lock);
+}
+
 int cch_lines_get(uint64_t seq, CchLine* out)
 {
-    uint32_t count;
-    uint64_t oldest, newest;
     if (!out || seq == 0)
         return 0;
     AcquireSRWLockShared(&g_lines_lock);
-    count = g_write_index < CCH_LINE_RING ? g_write_index : CCH_LINE_RING;
-    if (count == 0) {
+    for (int i = 0; i < CCH_PIN_MAX; ++i) {
+        if (g_pins[i].seq == seq) {
+            *out = g_pins[i];
+            ReleaseSRWLockShared(&g_lines_lock);
+            return 1;
+        }
+    }
+    if (!ring_get_locked(seq, out)) {
         ReleaseSRWLockShared(&g_lines_lock);
         return 0;
     }
-    newest = g_next_seq - 1;
-    oldest = newest - count + 1;
-    if (seq < oldest || seq > newest) {
-        ReleaseSRWLockShared(&g_lines_lock);
-        return 0;
-    }
-    *out = g_lines[(g_write_index - count + (uint32_t)(seq - oldest)) % CCH_LINE_RING];
     ReleaseSRWLockShared(&g_lines_lock);
     return 1;
 }

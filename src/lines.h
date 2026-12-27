@@ -9,7 +9,10 @@ extern "C" {
 #endif
 
 #define CCH_LINE_MAX 2048
-#define CCH_LINE_RING 512
+#define CCH_LINE_RING 8192
+#define CCH_PIN_MAX 128
+#define CCH_META_RECENT 2048
+#define CCH_META_MAX (CCH_META_RECENT + CCH_PIN_MAX)
 
 typedef struct CchLine {
     uint64_t seq;
@@ -54,6 +57,11 @@ uint32_t cch_lines_count(void);
 uint64_t cch_lines_newest_seq(void);
 /* Returns 1 when seq is still in the ring and copies the entry. */
 int cch_lines_get(uint64_t seq, CchLine* out);
+/*
+ * Pin a currently visible line so its content and UI binding survive even
+ * after the much larger line ring has wrapped during long play sessions.
+ */
+void cch_lines_pin(uint64_t seq);
 /* Copies up to max_entries newest lines, oldest first. Returns count. */
 int cch_lines_tail(CchLine* out, int max_entries);
 /* Copies lightweight metadata (seq + UI object binding), oldest first. */

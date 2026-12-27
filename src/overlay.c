@@ -39,6 +39,9 @@ static int g_icon_x[ICON_MAX];
 static int g_icon_y[ICON_MAX];
 static int g_icon_visible[ICON_MAX];
 static wchar_t g_icon_class[80];
+static CchLineMeta* g_poll_metas = NULL;
+
+static int poll_and_update_icons(CchLineMeta* metas);
 
 #if CCH_DEBUG_LOG_DEFAULT
 static wchar_t g_dbg_path[MAX_PATH * 2];
@@ -324,6 +327,11 @@ static void on_icon_click(int idx)
     const wchar_t* payload;
     if (idx < 0 || idx >= ICON_MAX)
         return;
+    /* Chat rows can scroll between the 25ms polls. Refresh the row/icon
+       mapping before reading the slot so a click never copies the row that
+       previously occupied this icon position. */
+    if (g_poll_metas)
+        poll_and_update_icons(g_poll_metas);
     seq = InterlockedCompareExchange(&g_icon_seq[idx], 0, 0);
     if (seq <= 0)
         return;
@@ -607,6 +615,7 @@ static DWORD WINAPI overlay_thread_proc(LPVOID unused)
                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCWSTR)(uintptr_t)&overlay_thread_proc, &hi);
     metas = (CchLineMeta*)malloc(sizeof(CchLineMeta) * CCH_LINE_RING);
+    g_poll_metas = metas;
 #if CCH_DEBUG_LOG_DEFAULT
     {
         wchar_t tmp[MAX_PATH];
@@ -641,6 +650,7 @@ static DWORD WINAPI overlay_thread_proc(LPVOID unused)
 done:
     hide_all_icons();
     destroy_icon_windows(hi);
+    g_poll_metas = NULL;
     if (metas) free(metas);
     return 0;
 }

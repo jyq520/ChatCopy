@@ -71,7 +71,7 @@ __declspec(dllexport) AddonDefinition_t* GetAddonDef(void)
     g_def.Name = kAddonName;
     g_def.Version.Major = 1;
     g_def.Version.Minor = 0;
-    g_def.Version.Build = 1;
+    g_def.Version.Build = 2;
     g_def.Version.Revision = 0;
     g_def.Author = "jyq520";
     g_def.Description = "快速复制游戏聊天内容到当前频道。 指挥官，只要他们有的你在聊天频道都能有。";

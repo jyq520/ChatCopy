@@ -22,7 +22,7 @@ static void addon_log(int level, const char* text)
 
 static void on_keybind(const char* identifier, bool is_release)
 {
-    if (!is_release || !identifier)
+    if (is_release || !identifier)
         return;
     if (strcmp(identifier, kKbToggle) == 0)
         cch_overlay_toggle();

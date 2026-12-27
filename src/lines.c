@@ -9,6 +9,27 @@ static SRWLOCK g_lines_lock = SRWLOCK_INIT;
 static uint32_t g_write_index = 0; /* total stored since reset */
 static uint64_t g_next_seq = 1;
 
+#define CCH_PENDING_LINKS 24
+#define CCH_PENDING_TTL_MS 15000ULL
+
+/*
+ * The game first decodes a line while chat links are still raw [&...] codes,
+ * then decodes it again with the codes replaced by their display names.
+ * Keep the raw message body from the first pass so the copy payload can keep
+ * the clickable code while the on-screen line still uses display text.
+ */
+typedef struct CchPendingLink {
+    wchar_t content[CCH_LINE_MAX];
+    uint32_t len;
+    uint32_t skel_len;
+    uint64_t skel_hash;
+    uint64_t tick_ms;
+    int valid;
+} CchPendingLink;
+
+static CchPendingLink g_pending[CCH_PENDING_LINKS];
+static uint32_t g_pending_next = 0;
+
 static uint64_t hash_text(const wchar_t* s)
 {
     uint64_t h = 1469598103934665603ULL;
@@ -17,6 +38,84 @@ static uint64_t hash_text(const wchar_t* s)
         h *= 1099511628211ULL;
     }
     return h;
+}
+
+/*
+ * Compare messages across the two decode passes by their non-link text.
+ * Timestamps and every [link/code] segment are ignored, so
+ * "钢铁平原-魔径异常体[&BOkBAAA=]" and
+ * "钢铁平原-魔径异常体[烙印哨站营地传送点]" produce the same skeleton.
+ */
+static uint64_t skeleton_hash(const wchar_t* s, uint32_t len, uint32_t* out_len)
+{
+    uint64_t h = 1469598103934665603ULL;
+    uint32_t n = 0;
+    int in_bracket = 0;
+    for (uint32_t i = 0; i < len && s[i] != 0; ++i) {
+        wchar_t c = s[i];
+        if (!in_bracket && c == L'[') {
+            in_bracket = 1;
+            continue;
+        }
+        if (in_bracket) {
+            if (c == L']')
+                in_bracket = 0;
+            continue;
+        }
+        if (c == L' ' || c == L'\t' || c == L'\r' || c == L'\n')
+            continue;
+        h ^= (uint64_t)(unsigned short)c;
+        h *= 1099511628211ULL;
+        ++n;
+    }
+    if (out_len)
+        *out_len = n;
+    return h;
+}
+
+static void cache_pending_locked(const wchar_t* body, uint32_t blen, uint64_t tick_ms)
+{
+    CchPendingLink* p;
+    uint32_t skel_len = 0;
+    uint64_t skel;
+    if (!body || blen == 0)
+        return;
+    if (blen >= CCH_LINE_MAX)
+        blen = CCH_LINE_MAX - 1;
+    skel = skeleton_hash(body, blen, &skel_len);
+    p = &g_pending[g_pending_next % CCH_PENDING_LINKS];
+    memcpy(p->content, body, ((size_t)blen + 1) * sizeof(wchar_t));
+    p->len = blen;
+    p->skel_len = skel_len;
+    p->skel_hash = skel;
+    p->tick_ms = tick_ms;
+    p->valid = 1;
+    ++g_pending_next;
+}
+
+static int lookup_pending_locked(const wchar_t* display_body, uint32_t blen,
+                                 uint64_t tick_ms, wchar_t* out, uint32_t out_chars,
+                                 uint32_t* out_len)
+{
+    uint32_t skel_len = 0;
+    uint64_t skel = skeleton_hash(display_body, blen, &skel_len);
+    uint32_t count = g_pending_next < CCH_PENDING_LINKS ? g_pending_next : CCH_PENDING_LINKS;
+    for (uint32_t back = 0; back < count; ++back) {
+        const CchPendingLink* p = &g_pending[(g_pending_next - 1 - back) % CCH_PENDING_LINKS];
+        if (!p->valid)
+            continue;
+        if (tick_ms > p->tick_ms && tick_ms - p->tick_ms > CCH_PENDING_TTL_MS)
+            continue;
+        if (p->skel_hash != skel || p->skel_len != skel_len)
+            continue;
+        if (p->len >= out_chars)
+            continue;
+        memcpy(out, p->content, ((size_t)p->len + 1) * sizeof(wchar_t));
+        if (out_len)
+            *out_len = p->len;
+        return 1;
+    }
+    return 0;
 }
 
 static int w_is_digit(wchar_t c)
@@ -289,6 +388,25 @@ static uint32_t extract_message_body(const wchar_t* s, uint32_t len,
                 }
             }
         }
+        /* Intermediate decode pass: <quote>[&SENDER_CODE=]：body */
+        if (!sender && p + 1 < len && s[p] == L'<' &&
+            w_starts_ci(s, len, p, L"<quote")) {
+            uint32_t q = skip_xml_tag(s, len, p);
+            if (q + 1 < len && s[q] == L'[' && s[q + 1] == L'&') {
+                uint32_t r = q + 2;
+                while (r < len && s[r] != 0 && s[r] != L']' && r - q < 256)
+                    ++r;
+                if (r < len && s[r] == L']') {
+                    ++r;
+                    while (r < len && (s[r] == L' ' || s[r] == L'\t'))
+                        ++r;
+                    if (r < len && (s[r] == L'\uff1a' || s[r] == L':')) {
+                        p = r + 1;
+                        sender = 1;
+                    }
+                }
+            }
+        }
         if (!sender)
             p = i;
         while (p < len && (s[p] == L' ' || s[p] == L'\t' ||
@@ -303,6 +421,8 @@ void cch_lines_reset(void)
     AcquireSRWLockExclusive(&g_lines_lock);
     g_write_index = 0;
     g_next_seq = 1;
+    memset(g_pending, 0, sizeof(g_pending));
+    g_pending_next = 0;
     ReleaseSRWLockExclusive(&g_lines_lock);
 }
 
@@ -317,14 +437,28 @@ int cch_lines_consider_ex(const wchar_t* markup, uint32_t len, uint64_t tick_ms,
     uint32_t count;
     uint64_t seq;
     uint64_t h;
+    int is_intermediate;
 
     if (!markup || len == 0)
         return 0;
     if (!parse_time_prefix(markup, len, hhmm))
         return 0;
-    /* Intermediate pass: player/NPC names still appear as raw chat links. */
-    if (wcsstr(markup, L"<quote>[&") != NULL)
+    /*
+     * Intermediate pass: player/NPC names (and message chat links) are still
+     * raw [&...] codes. Keep its message body as the preferred copy payload
+     * for the final display pass that follows.
+     */
+    is_intermediate = wcsstr(markup, L"<quote>[&") != NULL;
+    if (is_intermediate) {
+        wchar_t raw_body[CCH_LINE_MAX];
+        uint32_t raw_len = extract_message_body(markup, len, raw_body, CCH_LINE_MAX);
+        if (raw_len > 0) {
+            AcquireSRWLockExclusive(&g_lines_lock);
+            cache_pending_locked(raw_body, raw_len, tick_ms);
+            ReleaseSRWLockExclusive(&g_lines_lock);
+        }
         return 0;
+    }
     plen = cch_markup_to_plain(markup, len, plain, CCH_LINE_MAX);
     if (plen < 7)
         return 0;
@@ -358,6 +492,29 @@ int cch_lines_consider_ex(const wchar_t* markup, uint32_t len, uint64_t tick_ms,
             memcmp(e->text, plain, (size_t)plen * sizeof(wchar_t)) == 0) {
             ReleaseSRWLockExclusive(&g_lines_lock);
             return 0;
+        }
+    }
+    /*
+     * Prefer the message body captured from the intermediate pass (raw chat
+     * codes). If no matching intermediate is currently cached, re-use the
+     * already stored content for an identical final display line.
+     */
+    {
+        wchar_t raw_body[CCH_LINE_MAX];
+        uint32_t raw_len = 0;
+        if (lookup_pending_locked(body, blen, tick_ms, raw_body, CCH_LINE_MAX, &raw_len)) {
+            memcpy(body, raw_body, ((size_t)raw_len + 1) * sizeof(wchar_t));
+            blen = raw_len;
+        } else {
+            for (uint32_t back = 0; back < count; ++back) {
+                const CchLine* e = &g_lines[(g_write_index - 1 - back) % CCH_LINE_RING];
+                if (e->hash == h && e->len == plen &&
+                    memcmp(e->text, plain, (size_t)plen * sizeof(wchar_t)) == 0) {
+                    memcpy(body, e->content, ((size_t)e->content_len + 1) * sizeof(wchar_t));
+                    blen = e->content_len;
+                    break;
+                }
+            }
         }
     }
     seq = g_next_seq++;

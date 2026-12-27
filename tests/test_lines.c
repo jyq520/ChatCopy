@@ -24,6 +24,16 @@ int main(void)
     const wchar_t* partial =
         L"<c=#808080>[23:41]</c> <quote>[&ABCDEF]\uff1a\u4e2d\u95f4\u6001";
     const wchar_t* system_line = L"<c=#808080>[23:42]</c> \u6ca1\u4eba\u80fd\u542c\u89c1\u4f60\u3002";
+    const wchar_t* link_intermediate =
+        L"<c=#808080>[10:12]</c><c=#CCCCCC>[G]</c> <c=#FFBC3C>[\u6c38\u5b89\u5c45]</c> "
+        L"<quote>[&CCsJuitgt0ZKhjlibDC7VEorb3dTi2vPfmdT52X2ZQAA]\uff1a"
+        L"[10:20]\u94a2\u94c1\u5e73\u539f-\u9b54\u5f84\u5f02\u5e38\u4f53[&BOkBAAA=]";
+    const wchar_t* link_final =
+        L"<c=#808080>[10:12]</c><c=#CCCCCC>[G]</c> <c=#FFBC3C>[\u6c38\u5b89\u5c45]</c> "
+        L"<a=0><quote=8>\u6f2b\u5377\u6b8b\u7ecf\u5367\u65e7\u65f6</a><quote=13>\uff1a"
+        L"[10:20]\u94a2\u94c1\u5e73\u539f-\u9b54\u5f84\u5f02\u5e38\u4f53[\u70d9\u5370\u54e8\u7ad9\u8425\u5730\u4f20\u9001\u70b9]";
+    const wchar_t* link_raw_body =
+        L"[10:20]\u94a2\u94c1\u5e73\u539f-\u9b54\u5f84\u5f02\u5e38\u4f53[&BOkBAAA=]";
     wchar_t out[CCH_LINE_MAX];
     uint64_t seq = 0;
     CchLine* ln = (CchLine*)malloc(sizeof(CchLine));
@@ -53,6 +63,19 @@ int main(void)
     if (cch_lines_consider(partial, (uint32_t)wcslen(partial), 1001, &seq)) {
         printf("partial pass was not rejected\n"); ok = 0;
     }
+    /* Intermediate link pass is cached, not stored as a chat line. */
+    if (cch_lines_consider_ex(link_intermediate, (uint32_t)wcslen(link_intermediate),
+                              1004, &seq, 1, 0x1234)) {
+        printf("intermediate link pass was not rejected\n"); ok = 0;
+    }
+    /* Final display pass uses display text on screen, raw chat code in content. */
+    if (!cch_lines_consider_ex(link_final, (uint32_t)wcslen(link_final),
+                               1005, &seq, 2, 0x5678)) {
+        printf("final link line rejected\n"); ok = 0;
+    } else if (!cch_lines_get(seq, ln) || wcscmp(ln->content, link_raw_body) != 0) {
+        wprintf(L"link content mismatch: [%ls]\n", ln->content);
+        ok = 0;
+    }
     if (!cch_lines_consider(system_line, (uint32_t)wcslen(system_line), 1002, &seq)) {
         printf("system line rejected\n"); ok = 0;
     }
@@ -63,8 +86,8 @@ int main(void)
         printf("midnight line/body mismatch: [%ls] [%ls]\n", ln->text, ln->content);
         ok = 0;
     }
-    if (cch_lines_count() != 3) {
-        printf("count=%u expected 3\n", cch_lines_count()); ok = 0;
+    if (cch_lines_count() != 4) {
+        printf("count=%u expected 4\n", cch_lines_count()); ok = 0;
     }
     free(ln);
     printf("LINES TEST: %s\n", ok ? "PASS" : "FAIL");

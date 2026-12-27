@@ -20,7 +20,6 @@
 #define ICON_H 17
 #define CCH_REG_PTR_RVA 0x2bc6ec8ULL
 #define CCH_REG_CNT_RVA 0x2bc6ed4ULL
-#define CCH_REG_MAX 8192
 
 typedef struct VisIcon {
     uint64_t seq;
@@ -431,7 +430,7 @@ static int cmp_vis_icon(const void* a, const void* b)
     return 0;
 }
 
-static int poll_and_update_icons(uint64_t* reg_buf, CchLineMeta* metas)
+static int poll_and_update_icons(CchLineMeta* metas)
 {
     HWND gw = FindWindowW(L"ArenaNet_Gr_Window_Class", NULL);
     RECT client;
@@ -460,11 +459,7 @@ static int poll_and_update_icons(uint64_t* reg_buf, CchLineMeta* metas)
     base = (uint8_t*)main_mod;
     if (!read_mem((uintptr_t)base + CCH_REG_PTR_RVA, &reg_ptr, 8) ||
         !read_mem((uintptr_t)base + CCH_REG_CNT_RVA, &reg_count, 4) ||
-        !reg_ptr || reg_count == 0 || reg_count > CCH_REG_MAX) {
-        hide_all_icons();
-        return 0;
-    }
-    if (!read_mem(reg_ptr, reg_buf, (size_t)reg_count * 8)) {
+        !reg_ptr || reg_count == 0) {
         hide_all_icons();
         return 0;
     }
@@ -479,8 +474,14 @@ static int poll_and_update_icons(uint64_t* reg_buf, CchLineMeta* metas)
         int seen = 0, x, y;
         if (m->obj_ptr == 0 || m->obj_id == 0xFFFFFFFFu || m->obj_id >= reg_count)
             continue;
-        if (reg_buf[m->obj_id] != obj)
-            continue; /* object freed or id rebound */
+        {
+            uint64_t live_obj = 0;
+            /* Read only this slot: the global object count keeps growing with
+               play time (well past the old 8192 cap). */
+            if (!read_mem((uintptr_t)reg_ptr + (uint64_t)m->obj_id * 8, &live_obj, 8) ||
+                live_obj != obj)
+                continue; /* object freed or id rebound */
+        }
         for (int s = 0; s < nseen; ++s) {
             if (seen_objs[s] == obj) { seen = 1; break; }
         }
@@ -599,14 +600,12 @@ static int poll_and_update_icons(uint64_t* reg_buf, CchLineMeta* metas)
 static DWORD WINAPI overlay_thread_proc(LPVOID unused)
 {
     HINSTANCE hi = NULL;
-    uint64_t* reg_buf = NULL;
     CchLineMeta* metas = NULL;
     DWORD last_poll = 0;
     (void)unused;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCWSTR)(uintptr_t)&overlay_thread_proc, &hi);
-    reg_buf = (uint64_t*)malloc(sizeof(uint64_t) * CCH_REG_MAX);
     metas = (CchLineMeta*)malloc(sizeof(CchLineMeta) * CCH_LINE_RING);
 #if CCH_DEBUG_LOG_DEFAULT
     {
@@ -634,15 +633,14 @@ static DWORD WINAPI overlay_thread_proc(LPVOID unused)
         }
         if ((DWORD)(now - last_poll) >= 25) {
             last_poll = now;
-            if (reg_buf && metas)
-                poll_and_update_icons(reg_buf, metas);
+            if (metas)
+                poll_and_update_icons(metas);
         }
         MsgWaitForMultipleObjects(0, NULL, FALSE, 8, QS_ALLINPUT);
     }
 done:
     hide_all_icons();
     destroy_icon_windows(hi);
-    if (reg_buf) free(reg_buf);
     if (metas) free(metas);
     return 0;
 }

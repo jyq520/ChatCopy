@@ -461,6 +461,7 @@ int cch_lines_consider_ex(const wchar_t* markup, uint32_t len, uint64_t tick_ms,
     uint64_t seq;
     uint64_t h;
     int is_intermediate;
+    int has_raw_link;
 
     if (!markup || len == 0)
         return 0;
@@ -477,8 +478,13 @@ int cch_lines_consider_ex(const wchar_t* markup, uint32_t len, uint64_t tick_ms,
      * pass keeps those entries out of the line ring (which would otherwise
      * churn twice as fast) and provides the raw code for copy/paste.
      */
-    is_intermediate = wcsstr(markup, L"[&") != NULL;
-    if (is_intermediate) {
+    has_raw_link = wcsstr(markup, L"[&") != NULL;
+    /* A raw sender link (<quote>[&sender=]) is only the intermediate pass.
+       Other raw [&...] occurrences can also appear in a final visible line
+       (for example an unresolved/truncated link), so cache them but still
+       store that line instead of dropping it. */
+    is_intermediate = wcsstr(markup, L"<quote>[&") != NULL;
+    if (has_raw_link) {
         wchar_t raw_body[CCH_LINE_MAX];
         uint32_t raw_len = extract_message_body(markup, len, raw_body, CCH_LINE_MAX);
         if (raw_len > 0) {
@@ -486,8 +492,9 @@ int cch_lines_consider_ex(const wchar_t* markup, uint32_t len, uint64_t tick_ms,
             cache_pending_locked(raw_body, raw_len, tick_ms);
             ReleaseSRWLockExclusive(&g_lines_lock);
         }
-        return 0;
     }
+    if (is_intermediate)
+        return 0;
     plen = cch_markup_to_plain(markup, len, plain, CCH_LINE_MAX);
     if (plen < 7)
         return 0;

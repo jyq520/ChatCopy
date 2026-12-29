@@ -34,6 +34,12 @@ int main(void)
         L"[10:20]\u94a2\u94c1\u5e73\u539f-\u9b54\u5f84\u5f02\u5e38\u4f53[\u70d9\u5370\u54e8\u7ad9\u8425\u5730\u4f20\u9001\u70b9]";
     const wchar_t* link_raw_body =
         L"[10:20]\u94a2\u94c1\u5e73\u539f-\u9b54\u5f84\u5f02\u5e38\u4f53[&BOkBAAA=]";
+    const wchar_t* raw_final =
+        L"<c=#808080>[10:22]</c><c=#CCCCCC>[M]</c> "
+        L"<a=0><quote=8>\u6731\u5927\u9524</a><quote=13>\uff1a"
+        L"[\u51f6\u731b\u878d\u5408\u5750\u9a91\u9886\u517b\u8bc1][&AgFMTAAA=]";
+    const wchar_t* raw_final_body =
+        L"[\u51f6\u731b\u878d\u5408\u5750\u9a91\u9886\u517b\u8bc1][&AgFMTAAA=]";
     wchar_t out[CCH_LINE_MAX];
     uint64_t seq = 0;
     CchLine* ln = (CchLine*)malloc(sizeof(CchLine));
@@ -76,6 +82,15 @@ int main(void)
         wprintf(L"link content mismatch: [%ls]\n", ln->content);
         ok = 0;
     }
+    /* A final visible line may itself contain an unresolved raw [&...] link;
+       it must still be stored instead of being discarded as intermediate. */
+    if (!cch_lines_consider_ex(raw_final, (uint32_t)wcslen(raw_final),
+                               1006, &seq, 3, 0x9abc)) {
+        printf("final line with raw code rejected\n"); ok = 0;
+    } else if (!cch_lines_get(seq, ln) || wcscmp(ln->content, raw_final_body) != 0) {
+        wprintf(L"raw final content mismatch: [%ls]\n", ln->content);
+        ok = 0;
+    }
     if (!cch_lines_consider(system_line, (uint32_t)wcslen(system_line), 1002, &seq)) {
         printf("system line rejected\n"); ok = 0;
     }
@@ -86,8 +101,8 @@ int main(void)
         printf("midnight line/body mismatch: [%ls] [%ls]\n", ln->text, ln->content);
         ok = 0;
     }
-    if (cch_lines_count() != 4) {
-        printf("count=%u expected 4\n", cch_lines_count()); ok = 0;
+    if (cch_lines_count() != 5) {
+        printf("count=%u expected 5\n", cch_lines_count()); ok = 0;
     }
     free(ln);
     printf("LINES TEST: %s\n", ok ? "PASS" : "FAIL");

@@ -10,7 +10,7 @@
 - **Visibility:** Public（提交后等待审核；审核通过才出现在库）
 - **Categories:** Quality of Life (QoL), User Interface (UI)
 - **Cover Image:** docs/icons-inline.png
-- **Version:** 1.0.3 (GitHub release tag `v1.0.3`, DLL GetAddonDef = 1.0.3.0)
+- **Version:** 1.0.4 (GitHub release tag `v1.0.4`, DLL GetAddonDef = 1.0.4.0)
 
 ## Declared labels (per Raidcore Addon Policy)
 
@@ -48,7 +48,7 @@
 
 - GitHub: https://github.com/jyq520/ChatCopy
 - Releases: https://github.com/jyq520/ChatCopy/releases
-- Nexus 更新源：GitHub Releases（v1.0.3）
+- Nexus 更新源：GitHub Releases（v1.0.4）
 
 ## 已知限制与说明
 
